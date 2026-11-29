@@ -34,12 +34,6 @@ local CAR_OPTIONS = {
 		accent = Color3.fromRGB(93, 214, 135),
 	},
 	{
-		key = "bmw_m5_f90",
-		name = "BMW M5 F90 CS",
-		assetId = 110894181943813,
-		accent = Color3.fromRGB(74, 160, 255),
-	},
-	{
 		key = "toyota_mark_2",
 		name = "Toyota Mark 2",
 		assetId = 1561263492,
@@ -628,7 +622,7 @@ selectorGui.Parent = player:WaitForChild("PlayerGui")
 local selectorConnections = {}
 local menuRoot = Instance.new("Frame")
 menuRoot.Name = "CarMenuRoot"
-menuRoot.Size = UDim2.new(0, 252, 0, 391)
+menuRoot.Size = UDim2.new(0, 252, 0, 340)
 menuRoot.AnchorPoint = Vector2.new(1, 0)
 menuRoot.Position = UDim2.new(1, -18, 0, 74)
 menuRoot.BackgroundTransparency = 1
@@ -654,7 +648,7 @@ openStroke.Parent = openButton
 
 local menu = Instance.new("Frame")
 menu.Name = "CarMenu"
-menu.Size = UDim2.new(0, 252, 0, 343)
+menu.Size = UDim2.new(0, 252, 0, 292)
 menu.Position = UDim2.new(0, 0, 0, 48)
 menu.BackgroundColor3 = Color3.fromRGB(26, 27, 32)
 menu.BorderSizePixel = 0
