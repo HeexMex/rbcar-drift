@@ -44,12 +44,14 @@ local CAR_OPTIONS = {
 		name = "Toyota Mark 2",
 		assetId = 1561263492,
 		accent = Color3.fromRGB(224, 120, 73),
+		invertFront = true,
 	},
 	{
 		key = "skoda_octavia",
 		name = "Škoda Octavia",
 		assetId = 14201702432,
 		accent = Color3.fromRGB(88, 184, 112),
+		invertFront = true,
 	},
 }
 
@@ -95,16 +97,46 @@ local sounds = {}
 local carModel = Instance.new("Model")
 carModel.Name = "LocalDriftCar"
 
+local function modelWeight(model)
+	local weight = 0
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			weight += d.Size.X * d.Size.Y * d.Size.Z
+		end
+	end
+	return weight
+end
+
+-- Некоторые ассеты отдают несколько моделей. Берём крупнейшую — это сама машина,
+-- а не вторую копию, тюнинг-комплект или служебный контейнер.
+local function attachVehicle(objects)
+	local bestModel, bestWeight
+	for _, object in ipairs(objects) do
+		if object:IsA("Model") then
+			local weight = modelWeight(object)
+			if not bestModel or weight > bestWeight then
+				bestModel, bestWeight = object, weight
+			end
+		end
+	end
+	if bestModel then
+		bestModel.Parent = carModel
+		return true
+	end
+	for _, object in ipairs(objects) do
+		object.Parent = carModel
+	end
+	return #objects > 0
+end
+
 local loaded = false
 local okGet, objs = pcall(function() return game:GetObjects("rbxassetid://" .. ASSET_ID) end)
 if okGet and type(objs) == "table" and #objs > 0 then
-	for _, o in ipairs(objs) do o.Parent = carModel end
-	loaded = true
+	loaded = attachVehicle(objs)
 else
 	local okIns, res = pcall(function() return InsertService:LoadAsset(ASSET_ID) end)
 	if okIns and res then
-		for _, c in ipairs(res:GetChildren()) do c.Parent = carModel end
-		loaded = true
+		loaded = attachVehicle(res:GetChildren())
 	end
 end
 
@@ -234,6 +266,7 @@ for _, p in ipairs(parts) do
 	end
 end
 frontSign = (score > 0) and -1 or 1
+if option.invertFront then frontSign = -frontSign end
 
 -- Переносим машину перед игроком
 local _, playerYaw = root.CFrame:ToEulerAnglesYXZ()
@@ -592,17 +625,27 @@ selectorGui.ResetOnSpawn = false
 selectorGui.IgnoreGuiInset = true
 selectorGui.Parent = player:WaitForChild("PlayerGui")
 
+local selectorConnections = {}
+local menuRoot = Instance.new("Frame")
+menuRoot.Name = "CarMenuRoot"
+menuRoot.Size = UDim2.new(0, 252, 0, 391)
+menuRoot.AnchorPoint = Vector2.new(1, 0)
+menuRoot.Position = UDim2.new(1, -18, 0, 74)
+menuRoot.BackgroundTransparency = 1
+menuRoot.BorderSizePixel = 0
+menuRoot.Parent = selectorGui
+
 local openButton = Instance.new("TextButton")
 openButton.Name = "OpenCarMenu"
 openButton.Size = UDim2.new(0, 142, 0, 40)
-openButton.Position = UDim2.new(0, 18, 0, 74)
+openButton.Position = UDim2.new(1, -142, 0, 0)
 openButton.BackgroundColor3 = Color3.fromRGB(26, 27, 32)
 openButton.BorderSizePixel = 0
 openButton.Text = "🚗  МАШИНЫ"
 openButton.TextColor3 = Color3.fromRGB(245, 245, 248)
 openButton.TextSize = 13
 openButton.Font = Enum.Font.GothamBold
-openButton.Parent = selectorGui
+openButton.Parent = menuRoot
 Instance.new("UICorner", openButton).CornerRadius = UDim.new(0, 10)
 local openStroke = Instance.new("UIStroke")
 openStroke.Color = Color3.fromRGB(74, 134, 232)
@@ -612,11 +655,11 @@ openStroke.Parent = openButton
 local menu = Instance.new("Frame")
 menu.Name = "CarMenu"
 menu.Size = UDim2.new(0, 252, 0, 343)
-menu.Position = UDim2.new(0, 18, 0, 122)
+menu.Position = UDim2.new(0, 0, 0, 48)
 menu.BackgroundColor3 = Color3.fromRGB(26, 27, 32)
 menu.BorderSizePixel = 0
 menu.Visible = false
-menu.Parent = selectorGui
+menu.Parent = menuRoot
 Instance.new("UICorner", menu).CornerRadius = UDim.new(0, 12)
 local menuStroke = Instance.new("UIStroke")
 menuStroke.Color = Color3.fromRGB(60, 62, 72)
@@ -632,6 +675,17 @@ title.TextColor3 = Color3.fromRGB(245, 245, 248)
 title.TextSize = 13
 title.Font = Enum.Font.GothamBold
 title.Parent = menu
+
+local dragHandle = Instance.new("TextButton")
+dragHandle.Name = "DragHandle"
+dragHandle.Size = UDim2.new(0, 34, 0, 32)
+dragHandle.Position = UDim2.new(1, -43, 0, 9)
+dragHandle.BackgroundTransparency = 1
+dragHandle.Text = "⠿"
+dragHandle.TextColor3 = Color3.fromRGB(150, 154, 168)
+dragHandle.TextSize = 22
+dragHandle.Font = Enum.Font.GothamBold
+dragHandle.Parent = menu
 
 local selectedLabel = Instance.new("TextLabel")
 selectedLabel.Size = UDim2.new(1, -28, 0, 18)
@@ -674,8 +728,35 @@ openButton.MouseButton1Click:Connect(function()
 	menu.Visible = not menu.Visible
 end)
 
+-- Перетаскивать меню можно за значок ⠿ в его правом верхнем углу.
+local dragging, dragInput, dragStart, menuStart
+table.insert(selectorConnections, dragHandle.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		menuStart = menuRoot.Position
+	end
+end))
+table.insert(selectorConnections, dragHandle.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end))
+table.insert(selectorConnections, UserInputService.InputChanged:Connect(function(input)
+	if dragging and input == dragInput then
+		local delta = input.Position - dragStart
+		menuRoot.Position = UDim2.new(menuStart.X.Scale, menuStart.X.Offset + delta.X, menuStart.Y.Scale, menuStart.Y.Offset + delta.Y)
+	end
+end))
+table.insert(selectorConnections, UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end))
+
 _G.DriftCarCleanup = function()
 	if activeCleanup then activeCleanup() end
+	for _, connection in ipairs(selectorConnections) do connection:Disconnect() end
 	selectorGui:Destroy()
 	_G.DriftCarCleanup = nil
 end
